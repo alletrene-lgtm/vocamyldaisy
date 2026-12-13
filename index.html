@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EasyReader Vocal — Lecteur DAISY</title>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <style>
+    :root {
+      --bg: #0a0c0f;
+      --panel: #141820;
+      --item: #1d2330;
+      --item-hover: #262f40;
+      --text: #f7f9fc;
+      --subtext: #c2ccd9;
+      --gold: #ffd400;
+      --gold-ink: #111111;
+      --voice-active: #38d996;
+      --voice-ink: #07140e;
+      --warn: #ffaa2b;
+      --line: #2e384b;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-size: 18px;
+      line-height: 1.45;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .app {
+      max-width: 820px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 2px solid var(--line);
+      border-radius: 14px;
+      padding: 18px;
+    }
+
+    /* Bloc vocal mis en valeur en tête d'application */
+    .voice-hero {
+      border-color: var(--gold);
+    }
+
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.55rem;
+      color: var(--gold);
+    }
+
+    .badge-vocal {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      background: var(--item);
+      color: var(--gold);
+      border: 1px solid var(--gold);
+    }
+
+    .btn-vocal-main {
+      width: 100%;
+      min-height: 68px;
+      padding: 14px 18px;
+      font-size: 1.2rem;
+      font-weight: 800;
+      border-radius: 12px;
+      border: 2px solid var(--gold);
+      background: var(--gold);
+      color: var(--gold-ink);
+      cursor: pointer;
+    }
+
+    .btn-vocal-main.listening {
+      background: var(--voice-active);
+      border-color: var(--voice-active);
+      color: var(--voice-ink);
+    }
+
+    .voice-feedback {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--item);
+      border-left: 5px solid var(--gold);
+    }
+
+    .voice-feedback.warn {
+      border-left-color: var(--warn);
+    }
+
+    .voice-cmds {
+      margin: 10px 0 0;
+      padding-left: 20px;
+      font-size: 0.95rem;
+      color: var(--subtext);
+    }
+
+    /* Menu principal inspiré d'EasyReader */
+    .menu-title {
+      margin: 0 0 12px;
+      font-size: 1.2rem;
+      color: var(--subtext);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .easy-menu {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 10px;
+    }
+
+    .menu-btn {
+      width: 100%;
+      min-height: 60px;
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+      font-size: 1.08rem;
+      font-weight: 700;
+      border-radius: 12px;
+      border: 2px solid var(--line);
+      background: var(--item);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .menu-btn:hover {
+      background: var(--item-hover);
+    }
+
+    .menu-btn[aria-current="page"] {
+      border-color: var(--gold);
+    }
+
+    .menu-hint {
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--subtext);
+    }
+
+    button:focus-visible {
+      outline: 3px solid var(--gold);
+      outline-offset: 2px;
+    }
+
+    .vue[hidden] {
+      display: none;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 12px 0;
+    }
+
+    .action-btn {
+      min-height: 54px;
+      padding: 10px 16px;
+      font-size: 1rem;
+      font-weight: 700;
+      border-radius: 10px;
+      border: 2px solid var(--line);
+      background: var(--item);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .action-btn.primary {
+      background: var(--gold);
+      color: var(--gold-ink);
+      border-color: var(--gold);
+    }
+
+    .book-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 10px;
+    }
+
+    .book-card {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px;
+      border-radius: 12px;
+      background: var(--item);
+      border: 1px solid var(--line);
+    }
+
+    .book-title {
+      font-weight: 700;
+      font-size: 1.08rem;
+    }
+
+    .book-sub {
+      font-size: 0.92rem;
+      color: var(--subtext);
+      margin-top: 2px;
+    }
+
+    audio {
+      width: 100%;
+      margin-top: 8px;
+    }
+
+    .muted {
+      color: var(--subtext);
+      font-size: 0.95rem;
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <!-- 1. Zone Vocale mise en valeur (signature de votre application) -->
+    <section class="card voice-hero" aria-label="Contrôle vocal">
+      <div class="top-bar">
+        <h1>EasyReader Vocal</h1>
+        <span class="badge-vocal">MODE VOCAL ACTIF</span>
+      </div>
+
+      <button
+        id="btn-micro"
+        class="btn-vocal-main"
+        type="button"
+        aria-pressed="false"
+      >
+        Parler — Activer la commande vocale
+      </button>
+
+      <div id="etat-vocal" class="voice-feedback" role="status" aria-live="polite">
+        Prêt. Dites « Bibliothèque », « Lire [nom du livre] », « Pause », « Nouveau livre » ou « Connecte-moi à Éole ».
+      </div>
+
+      <ul class="voice-cmds">
+        <li><strong>« Bibliothèque »</strong> : liste et lit à voix haute vos livres.</li>
+        <li><strong>« Lire [nom du livre] »</strong> : ouvre et reprend le livre demandé.</li>
+        <li><strong>« Pause »</strong> : arrête la lecture et mémorise la position.</li>
+        <li><strong>« Nouveau livre »</strong> : prépare l'ouverture des téléchargements au toucher de l'écran.</li>
+        <li><strong>« Connecte-moi à Éole »</strong> : ouvre <code>https://eole.avh.asso.fr/</code>.</li>
+      </ul>
+    </section>
+
+    <!-- 2. Menu principal inspiré de l'organisation EasyReader -->
+    <nav class="card" aria-label="Menu principal">
+      <h2 class="menu-title">Menu principal</h2>
+      <ul class="easy-menu">
+        <li>
+          <button id="nav-mes-livres" class="menu-btn" type="button" aria-current="page">
+            <span>Mes livres</span>
+            <span id="resume-rapide-label" class="menu-hint">Bibliothèque locale</span>
+          </button>
+        </li>
+        <li>
+          <button id="nav-lecture" class="menu-btn" type="button">
+            <span>Lecture en cours</span>
+            <span id="lecture-badge" class="menu-hint">Aucun livre ouvert</span>
+          </button>
+        </li>
+        <li>
+          <button id="btn-nouveau-livre" class="menu-btn" type="button">
+            <span>Nouveau livre</span>
+            <span class="menu-hint">Fichiers téléchargés (.zip / audio)</span>
+          </button>
+        </li>
+        <li>
+          <button id="btn-eole" class="menu-btn" type="button">
+            <span>Éole (AVH)</span>
+            <span class="menu-hint">Connexion &amp; mémorisation identifiants</span>
+          </button>
+        </li>
+      </ul>
+
+      <input
+        id="selecteur-fichier"
+        type="file"
+        accept=".zip,audio/*,.xml,.opf,.ncx"
+        hidden
+      />
+    </nav>
+
+    <!-- 3. Vue "Mes livres" -->
+    <section id="vue-mes-livres" class="card vue" aria-labelledby="titre-mes-livres">
+      <h2 id="titre-mes-livres">Mes livres</h2>
+      <p class="muted">Sélectionnez un livre pour reprendre exactement là où vous vous êtes arrêté.</p>
+      <ul id="liste-bibliotheque" class="book-list">
+        <li class="muted">Aucun livre enregistré pour l'instant.</li>
+      </ul>
+    </section>
+
+    <!-- 4. Vue "Lecture en cours" -->
+    <section id="vue-lecture" class="card vue" aria-labelledby="titre-lecture" hidden>
+      <h2 id="titre-lecture">Lecture en cours</h2>
+      <div id="livre-actif-info" class="book-sub">Aucun livre sélectionné.</div>
+
+      <div class="controls-row">
+        <button id="btn-pause-reprendre" class="action-btn primary" type="button">Pause</button>
+        <button id="btn-retour-biblio" class="action-btn" type="button">Retour à Mes livres</button>
+      </div>
+
+      <audio id="lecteur-audio" controls preload="metadata"></audio>
+    </section>
+  </main>
+
+  <script>
+    const URL_EOLE = "https://eole.avh.asso.fr/";
+    const DB_NAME = "EasyReaderVocalDB";
+    const DB_VERSION = 1;
+    const STORE_NAME = "livres";
+
+    // Éléments DOM
+    const btnMicro = document.getElementById("btn-micro");
+    const etatVocal = document.getElementById("etat-vocal");
+    const navMesLivres = document.getElementById("nav-mes-livres");
+    const navLecture = document.getElementById("nav-lecture");
+    const btnNouveauLivre = document.getElementById("btn-nouveau-livre");
+    const btnEole = document.getElementById("btn-eole");
+    const inputFichier = document.getElementById("selecteur-fichier");
+    const vueMesLivres = document.getElementById("vue-mes-livres");
+    const vueLecture = document.getElementById("vue-lecture");
+    const listeBibliotheque = document.getElementById("liste-bibliotheque");
+    const livreActifInfo = document.getElementById("livre-actif-info");
+    const lectureBadge = document.getElementById("lecture-badge");
+    const resumeRapideLabel = document.getElementById("resume-rapide-label");
+    const btnPauseReprendre = document.getElementById("btn-pause-reprendre");
+    const btnRetourBiblio = document.getElementById("btn-retour-biblio");
+    const lecteurAudio = document.getElementById("lecteur-audio");
+
+    let db = null;
+    let livresCache = [];
+    let livreActuelId = null;
+    let pisteActuelleIndex = 0;
+    let urlsActives = [];
+    let ecouteActive = false;
+    let redemarrageAutoMicro = false;
+    let attenteToucherPourFichier = false;
+
+    function parler(texte) {
+      if (!("speechSynthesis" in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(texte);
+        utter.lang = "fr-FR";
+        window.speechSynthesis.speak(utter);
+      } catch (e) {}
+    }
+
+    function afficherVocal(message, estAvertissement = false, lireVoix = false) {
+      etatVocal.textContent = message;
+      etatVocal.classList.toggle("warn", estAvertissement);
+      if (lireVoix) parler(message);
+    }
+
+    function afficherVue(nomVue) {
+      const estLecture = nomVue === "lecture";
+      vueMesLivres.hidden = estLecture;
+      vueLecture.hidden = !estLecture;
+      navMesLivres.setAttribute("aria-current", estLecture ? "false" : "page");
+      navLecture.setAttribute("aria-current", estLecture ? "page" : "false");
+    }
+
+    function normaliser(str) {
+      return (str || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9\s]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function formaterTemps(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${m} min ${String(r).padStart(2, "0")} s`;
+    }
+
+    // --- IndexedDB ---
+    function ouvrirBase() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const base = e.target.result;
+          if (!base.objectStoreNames.contains(STORE_NAME)) {
+            base.createObjectStore(STORE_NAME, { keyPath: "id" });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function chargerLivres() {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readonly");
+        const req = tx.objectStore(STORE_NAME).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function enregistrerLivre(livre) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        const req = tx.objectStore(STORE_NAME).put(livre);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function rafraichirBibliotheque() {
+      livresCache = await chargerLivres();
+      listeBibliotheque.innerHTML = "";
+
+      if (livresCache.length === 0) {
+        resumeRapideLabel.textContent = "Aucun livre";
+        const li = document.createElement("li");
+        li.className = "muted";
+        li.textContent = "Aucun livre dans Mes livres. Utilisez « Nouveau livre » pour importer un fichier.";
+        listeBibliotheque.appendChild(li);
+        return;
+      }
+
+      resumeRapideLabel.textContent = `${livresCache.length} livre(s)`;
+
+      livresCache.forEach((livre) => {
+        const li = document.createElement("li");
+        li.className = "book-card";
+
+        const gauche = document.createElement("div");
+        const titre = document.createElement("div");
+        titre.className = "book-title";
+        titre.textContent = livre.titre;
+
+        const detail = document.createElement("div");
+        detail.className = "book-sub";
+        detail.textContent = `Piste ${(livre.pisteIndex || 0) + 1}/${(livre.pistes || []).length} • Mémorisé : ${formaterTemps(livre.positionSecondes || 0)}`;
+
+        gauche.appendChild(titre);
+        gauche.appendChild(detail);
+
+        const btnLire = document.createElement("button");
+        btnLire.className = "action-btn primary";
+        btnLire.type = "button";
+        btnLire.textContent = "Lire";
+        btnLire.setAttribute("aria-label", `Lire ${livre.titre}`);
+        btnLire.addEventListener("click", () => ouvrirLivre(livre));
+
+        li.appendChild(gauche);
+        li.appendChild(btnLire);
+        listeBibliotheque.appendChild(li);
+      });
+    }
+
+    // --- Commande "Bibliothèque" ---
+    async function actionBibliotheque() {
+      await rafraichirBibliotheque();
+      afficherVue("mes-livres");
+      if (livresCache.length === 0) {
+        afficherVocal("Votre bibliothèque est vide. Dites « Nouveau livre » pour en ajouter un.", false, true);
+        return;
+      }
+      const titres = livresCache.map((l) => l.titre).join(", ");
+      afficherVocal(`Bibliothèque : ${titres}.`, false, true);
+    }
+
+    // --- Import d'un livre (.zip DAISY ou fichier audio) ---
+    async function importerFichier(fichier) {
+      if (!fichier) return;
+      const titreNettoye = fichier.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim();
+      afficherVocal(`Importation de « ${titreNettoye} »...`, false, true);
+
+      const pistes = [];
+      if (fichier.name.toLowerCase().endsWith(".zip")) {
+        if (typeof JSZip === "undefined") {
+          afficherVocal("Impossible de lire l'archive ZIP : module JSZip indisponible.", true, true);
+          return;
+        }
+        const zip = await JSZip.loadAsync(fichier);
+        const entrees = [];
+        zip.forEach((relPath, entry) => {
+          if (!entry.dir && /\.(mp3|m4a|ogg|wav|aac)$/i.test(entry.name)) {
+            entrees.push({ path: relPath, entry });
+          }
+        });
+        entrees.sort((a, b) => a.path.localeCompare(b.path, "fr", { numeric: true }));
+        for (const item of entrees) {
+          pistes.push({
+            nom: item.path.split("/").pop(),
+            blob: await item.entry.async("blob")
+          });
+        }
+      } else if (fichier.type.startsWith("audio/") || /\.(mp3|m4a|ogg|wav|aac)$/i.test(fichier.name)) {
+        pistes.push({ nom: fichier.name, blob: fichier });
+      }
+
+      if (pistes.length === 0) {
+        afficherVocal("Aucun fichier audio trouvé dans ce fichier.", true, true);
+        return;
+      }
+
+      const nouveauLivre = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        titre: titreNettoye || "Livre sans titre",
+        pistes,
+        pisteIndex: 0,
+        positionSecondes: 0
+      };
+
+      await enregistrerLivre(nouveauLivre);
+      await rafraichirBibliotheque();
+      afficherVocal(`Livre « ${nouveauLivre.titre} » ajouté à Mes livres.`, false, true);
+      await ouvrirLivre(nouveauLivre);
+    }
+
+    // --- Lecture et reprise de position ---
+    function libererUrls() {
+      urlsActives.forEach((u) => URL.revokeObjectURL(u));
+      urlsActives = [];
+    }
+
+    async function chargerPiste(livre, index, position, lancer) {
+      if (!livre || !livre.pistes || !livre.pistes.length) return;
+      pisteActuelleIndex = Math.max(0, Math.min(index, livre.pistes.length - 1));
+      const piste = livre.pistes[pisteActuelleIndex];
+
+      libererUrls();
+      const url = URL.createObjectURL(piste.blob);
+      urlsActives.push(url);
+
+      lecteurAudio.src = url;
+      lecteurAudio.currentTime = position || 0;
+
+      livreActifInfo.textContent =
+        `${livre.titre} — Piste ${pisteActuelleIndex + 1}/${livre.pistes.length} (${piste.nom}) — Position : ${formaterTemps(position)}`;
+      lectureBadge.textContent = livre.titre;
+      btnPauseReprendre.textContent = "Pause";
+
+      if (lancer) {
+        try {
+          await lecteurAudio.play();
+        } catch (e) {
+          afficherVocal(`Livre « ${livre.titre} » prêt. Appuyez sur Lecture si nécessaire.`, false, true);
+        }
+      }
+    }
+
+    async function ouvrirLivre(livre) {
+      if (!livre) return;
+      const courant = livresCache.find((l) => l.id === livre.id) || livre;
+      livreActuelId = courant.id;
+      afficherVue("lecture");
+      afficherVocal(`Ouverture de « ${courant.titre} » à ${formaterTemps(courant.positionSecondes || 0)}.`, false, true);
+      await chargerPiste(courant, courant.pisteIndex || 0, courant.positionSecondes || 0, true);
+    }
+
+    // --- Commande "Lire [nom du livre]" ---
+    async function actionLireTitre(recherche) {
+      await rafraichirBibliotheque();
+      const cible = normaliser(recherche);
+      if (!cible) {
+        afficherVocal("Veuillez préciser le nom du livre après « Lire ».", true, true);
+        return;
+      }
+      if (!livresCache.length) {
+        afficherVocal("Aucun livre enregistré dans votre bibliothèque.", true, true);
+        return;
+      }
+
+      let livreTrouve = livresCache.find((l) => {
+        const t = normaliser(l.titre);
+        return t === cible || t.includes(cible) || cible.includes(t);
+      });
+
+      if (!livreTrouve) {
+        const motsCible = cible.split(" ").filter((m) => m.length > 2);
+        let meilleurScore = 0;
+        for (const l of livresCache) {
+          const motsTitre = normaliser(l.titre).split(" ");
+          const score = motsCible.filter((mc) => motsTitre.some((mt) => mt.includes(mc) || mc.includes(mt))).length;
+          if (score > meilleurScore) {
+            meilleurScore = score;
+            livreTrouve = l;
+          }
+        }
+      }
+
+      if (livreTrouve) {
+        await ouvrirLivre(livreTrouve);
+      } else {
+        afficherVocal(`Livre « ${recherche} » introuvable. Dites « Bibliothèque » pour entendre la liste.`, true, true);
+      }
+    }
+
+    // --- Commande "Pause" et mémorisation ---
+    async function sauvegarderPosition() {
+      if (!livreActuelId) return;
+      const livre = livresCache.find((l) => l.id === livreActuelId);
+      if (!livre) return;
+      livre.pisteIndex = pisteActuelleIndex;
+      livre.positionSecondes = lecteurAudio.currentTime || 0;
+      await enregistrerLivre(livre);
+      await rafraichirBibliotheque();
+    }
+
+    async function actionPause() {
+      if (!lecteurAudio.paused) lecteurAudio.pause();
+      await sauvegarderPosition();
+      btnPauseReprendre.textContent = "Reprendre";
+      afficherVocal(`Lecture en pause. Position mémorisée à ${formaterTemps(lecteurAudio.currentTime || 0)}.`, false, true);
+    }
+
+    async function actionBasculerLecture() {
+      if (!livreActuelId && livresCache.length > 0) {
+        await ouvrirLivre(livresCache[0]);
+        return;
+      }
+      if (!livreActuelId) {
+        afficherVocal("Aucun livre en cours de lecture.", true, true);
+        return;
+      }
+      if (lecteurAudio.paused) {
+        try {
+          await lecteurAudio.play();
+          btnPauseReprendre.textContent = "Pause";
+          afficherVocal("Reprise de la lecture.", false, true);
+        } catch (e) {
+          afficherVocal("Impossible de relancer la lecture automatiquement.", true, true);
+        }
+      } else {
+        await actionPause();
+      }
+    }
+
+    // --- Commande & bouton "Nouveau livre" ---
+    function ouvrirSelecteurFichiers() {
+      attenteToucherPourFichier = false;
+      inputFichier.value = "";
+      inputFichier.click();
+    }
+
+    function actionNouveauLivreVocal() {
+      attenteToucherPourFichier = true;
+      afficherVocal("Touchez n'importe où sur l'écran pour ouvrir vos fichiers téléchargés.", false, true);
+    }
+
+    document.addEventListener("pointerdown", () => {
+      if (attenteToucherPourFichier) {
+        ouvrirSelecteurFichiers();
+      }
+    });
+
+    // --- Commande & bouton "Connecte-moi à Éole" ---
+    function actionConnecterEole() {
+      afficherVocal(
+        "Ouverture d'Éole. Saisissez vos identifiants et acceptez l'enregistrement par votre téléphone pour les prochaines fois.",
+        false,
+        true
+      );
+      window.open(URL_EOLE, "_blank", "noopener,noreferrer");
+    }
+
+    // --- Analyse des commandes vocales ---
+    async function traiterCommande(texte) {
+      const brut = (texte || "").trim();
+      const cmd = normaliser(brut);
+      if (!cmd) return;
+
+      afficherVocal(`Entendu : « ${brut} »`, false, false);
+
+      if (cmd.includes("bibliotheque")) {
+        await actionBibliotheque();
+      } else if (cmd.startsWith("lire ")) {
+        await actionLireTitre(brut.replace(/^lire\s+/i, "").trim());
+      } else if (cmd === "pause" || cmd.includes("pause")) {
+        await actionPause();
+      } else if (cmd.includes("nouveau livre")) {
+        actionNouveauLivreVocal();
+      } else if (cmd.includes("eole") || cmd.includes("connecte moi") || cmd.includes("connecte-moi")) {
+        actionConnecterEole();
+      } else {
+        afficherVocal(`Commande « ${brut} » non reconnue.`, true, false);
+      }
+    }
+
+    // --- Reconnaissance vocale (sans boucle en cas d'erreur micro) ---
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let reco = null;
+
+    if (SpeechRecognition) {
+      reco = new SpeechRecognition();
+      reco.lang = "fr-FR";
+      reco.interimResults = false;
+      reco.maxAlternatives = 1;
+
+      reco.onstart = () => {
+        ecouteActive = true;
+        btnMicro.textContent = "Écoute active — Appuyer pour arrêter";
+        btnMicro.classList.add("listening");
+        btnMicro.setAttribute("aria-pressed", "true");
+        afficherVocal("J'écoute votre commande...", false, false);
+      };
+
+      reco.onresult = (event) => {
+        const phrase = event.results[event.results.length - 1][0].transcript;
+        traiterCommande(phrase);
+      };
+
+      reco.onerror = (event) => {
+        const code = event.error || "erreur";
+        redemarrageAutoMicro = false;
+        ecouteActive = false;
+        btnMicro.textContent = "Parler — Activer la commande vocale";
+        btnMicro.classList.remove("listening");
+        btnMicro.setAttribute("aria-pressed", "false");
+
+        if (code === "no-speech") {
+          afficherVocal("Aucune parole détectée. Appuyez sur le bouton vocal pour réessayer.", true, false);
+        } else if (code === "audio-capture" || code === "not-allowed" || code === "service-not-allowed") {
+          afficherVocal("Microphone indisponible ou non autorisé. Vérifiez les réglages du micro.", true, true);
+        } else {
+          afficherVocal(`Reconnaissance vocale arrêtée (${code}).`, true, false);
+        }
+      };
+
+      reco.onend = () => {
+        ecouteActive = false;
+        btnMicro.textContent = "Parler — Activer la commande vocale";
+        btnMicro.classList.remove("listening");
+        btnMicro.setAttribute("aria-pressed", "false");
+
+        if (redemarrageAutoMicro) {
+          redemarrageAutoMicro = false;
+          try {
+            reco.start();
+          } catch (e) {
+            afficherVocal("Relance du micro impossible.", true, false);
+          }
+        }
+      };
+    }
+
+    function basculerVocal() {
+      if (!reco) {
+        afficherVocal("Reconnaissance vocale non prise en charge sur ce navigateur.", true, true);
+        return;
+      }
+      if (ecouteActive) {
+        redemarrageAutoMicro = false;
+        reco.stop();
+        afficherVocal("Écoute vocale arrêtée.", false, false);
+      } else {
+        try {
+          reco.start();
+        } catch (e) {
+          afficherVocal("Impossible de démarrer le microphone.", true, true);
+        }
+      }
+    }
+
+    // --- Événements ---
+    btnMicro.addEventListener("click", basculerVocal);
+    navMesLivres.addEventListener("click", () => afficherVue("mes-livres"));
+    navLecture.addEventListener("click", () => afficherVue("lecture"));
+    btnRetourBiblio.addEventListener("click", () => afficherVue("mes-livres"));
+    btnNouveauLivre.addEventListener("click", ouvrirSelecteurFichiers);
+    btnEole.addEventListener("click", actionConnecterEole);
+    btnPauseReprendre.addEventListener("click", actionBasculerLecture);
+
+    inputFichier.addEventListener("change", (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) importerFichier(f);
+    });
+
+    lecteurAudio.addEventListener("pause", () => {
+      sauvegarderPosition();
+    });
+
+    lecteurAudio.addEventListener("ended", async () => {
+      const livre = livresCache.find((l) => l.id === livreActuelId);
+      if (!livre) return;
+      if (pisteActuelleIndex + 1 < livre.pistes.length) {
+        livre.pisteIndex = pisteActuelleIndex + 1;
+        livre.positionSecondes = 0;
+        await enregistrerLivre(livre);
+        await rafraichirBibliotheque();
+        await chargerPiste(livre, livre.pisteIndex, 0, true);
+      } else {
+        livre.pisteIndex = 0;
+        livre.positionSecondes = 0;
+        await enregistrerLivre(livre);
+        await rafraichirBibliotheque();
+        afficherVocal(`Fin de « ${livre.titre} ».`, false, true);
+      }
+    });
+
+    (async function demarrer() {
+      try {
+        db = await ouvrirBase();
+        await rafraichirBibliotheque();
+      } catch (e) {
+        afficherVocal("Stockage local indisponible dans ce contexte.", true, false);
+      }
+    })();
+  </script>
+</body>
+</html>
